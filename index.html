@@ -2428,7 +2428,7 @@ html.sally-app .sally-reference .v19-saying{display:grid;gap:4px;align-self:stre
       function timePaint(){const range=durationRange.range();if(!range){homeTimeChart.replaceChildren();return;}const dates=periodDays(range), sum=new Map();for(const row of durationRows())if(!timeScope.value||row.模块===timeScope.value)sum.set(row.日期,(sum.get(row.日期)||0)+row.分钟);axisChart(homeTimeChart,dates,[{name:'用时',color:'#597d85',data:dates.map(d=>sum.get(d)||0)}],'分钟');}
       timeScope.onchange=timePaint;homeTime.append(click('导出全部练习用时',()=>{const {d,body}=dialog4('全部练习用时');const rows=durationRows(),total=rows.reduce((s,r)=>s+r.分钟,0);body.append(make('p',`共 ${total.toFixed(1)} 分钟，导出含各日期、各模块。`),dataExport('Sally-练习用时',[{日期:'全部',模块:'合计',分钟:+total.toFixed(2)},...rows]));d.showModal();}));
       const todo=card4(), axis=card4(), axisBody=group('v4-axis'), axisDate=field('date',day()); const matchModule=x=>names.find(m=>x.includes(m))||(x.includes('常识')?names[0]:x.includes('言语')?names[1]:null);
-      const focus=group('v4-focus');const focusBtn=click('🍅 番茄钟',()=>db.running?.practice?openPracticeRunning():openClock());focus.append(focusBtn);focus.className="v11-plan-clock";
+      const focus=group('v4-focus');const focusBtn=click('🍅 番茄钟',()=>db.running?.practice?openPracticeRunning():openClock());focus.append(focusBtn);focus.className="v11-plan-clock sally-mini-clock";document.body.append(focus);
       function started(){return db.running&&Number.isFinite(db.running.start)?db.running:null;}
       let timerNotice=null;
       function activeMillis(x,start=x.start,end=Date.now()){
@@ -2439,12 +2439,33 @@ html.sally-app .sally-reference .v19-saying{display:grid;gap:4px;align-self:stre
       function pauseOrResume(a){const at=a.pausedAt,old=a.pauses;if(at){delete a.pausedAt;a.pauses=[...(old||[]),[at,Date.now()]];}else a.pausedAt=Date.now();if(!savePreview()){a.pauses=old;if(at)a.pausedAt=at;else delete a.pausedAt;toast('计时状态未能保存。');return;}indicator();}
       function showTimerNotice(a){if(document.hidden||document.querySelector('dialog[open]')||timerNotice||a.pausedAt)return;const ms=activeMillis(a),interval=a.minutes*60000;if(!interval)return;const up=a.mode==='up';if(up?ms<(a.nextReminder||interval):a.notified||ms<interval)return;
         if(up)a.nextReminder=(Math.floor(ms/interval)+1)*interval;else a.notified=true;savePreview();const {d,body}=dialog4(up?'学习时间提醒':'倒计时时间到了');timerNotice=d;body.append(make('p',up?'已达到设定的提醒间隔。可以继续或暂停计时。':'不会自动交卷。可以继续作答或暂停计时。'),click('继续',()=>d.close()),click('暂停',()=>{if(!a.pausedAt)pauseOrResume(a);d.close()}));d.addEventListener('close',()=>{timerNotice=null},{once:true});d.showModal();}
-      function indicator(){const a=started();focusBtn.textContent=a?'🍅 '+Math.max(0,Math.floor((Date.now()-a.start)/60000))+'分 · 计时中':'🍅 番茄钟';
+            function timerFace(body,d,run){
+        d.classList.add('sally-clock-dialog');const face=group('sally-clock-face'), inside=group('sally-clock-inner'), time=make('strong'), state=make('small');inside.append(time,state);face.append(inside);body.prepend(face);
+        const render=()=>{const a=run(),elapsed=a?activeMillis(a):0,up=a?.mode==='up',total=(a?.minutes||25)*60000,ms=a?(up?elapsed:Math.max(0,total-elapsed)):total,n=up?Math.floor(ms/1000):Math.ceil(ms/1000);time.textContent=Math.floor(n/60)+':'+String(n%60).padStart(2,'0');state.textContent=!a?'准备专注':a.pausedAt?'已暂停':up?'已用时间':n?'剩余时间':'时间到';face.style.setProperty('--clock-fill',((up?(elapsed%total)/total:ms/total)*360)+'deg');};render();const tick=setInterval(render,300);d.addEventListener('close',()=>clearInterval(tick),{once:true});clockMusicPanel(body);
+      }
+      let clockAudio,clockLocal='',lastMusicRun=null;
+      function musicUrl(value){try{const u=new URL(value.trim());if(u.protocol==='https:'&&!u.username&&!u.password)return u.href;}catch{}return '';}
+      function trackTimerMusic(a){if(clockAudio&&lastMusicRun&&(!a||a!==lastMusicRun||a.pausedAt||(a.mode!=='up'&&activeMillis(a)>=a.minutes*60000)))clockAudio.pause();lastMusicRun=a;}
+      function clockMusicPanel(body){
+        const panel=make('details'),title=make('summary','♫ 专注音乐'),status=make('p'), settings=db.clockMusic||{}, page=field('url',settings.page||''), source=field('url',settings.source||''), local=field('file'),volume=field('range'),link=make('a','打开音乐网页');panel.className='sally-clock-music';status.setAttribute('role','status');local.accept='audio/*';volume.min='0';volume.max='100';volume.value=String(Math.round((settings.volume??.65)*100));link.target='_blank';link.rel='noopener noreferrer';link.hidden=true;
+        if(!clockAudio){clockAudio=new Audio();clockAudio.preload='none';clockAudio.volume=Number(volume.value)/100;}
+        const play=click('播放',async()=>{if(!clockAudio.paused){clockAudio.pause();return;}if(!clockAudio.getAttribute('src')){status.textContent='先选择本地音频，或输入可直接播放的音频地址。';return;}try{await clockAudio.play();status.textContent='正在播放';}catch{status.textContent='未能播放。若这是普通网页，请用「打开音乐网页」；也可以试试本地音频。';}});
+        const reflect=()=>{play.textContent=clockAudio.paused?'播放':'暂停音乐';};for(const e of ['play','pause','ended'])clockAudio.addEventListener(e,reflect);const dialog=body.closest('dialog');dialog.addEventListener('close',()=>{for(const e of ['play','pause','ended'])clockAudio.removeEventListener(e,reflect);},{once:true});reflect();
+        const updateLink=()=>{const url=musicUrl(page.value);link.hidden=!url;if(url)link.href=url;else link.removeAttribute('href');};page.addEventListener('input',updateLink);updateLink();
+        function saveMusic(){db.clockMusic={page:musicUrl(page.value),source:musicUrl(source.value),volume:Number(volume.value)/100};return savePreview();}
+        function setSource(url){clockAudio.pause();if(clockLocal){URL.revokeObjectURL(clockLocal);clockLocal='';}clockAudio.src=url;reflect();}
+        if(!clockAudio.getAttribute('src')&&musicUrl(source.value))setSource(musicUrl(source.value));
+        local.addEventListener('change',()=>{const f=local.files?.[0];if(!f)return;const url=URL.createObjectURL(f);setSource(url);clockLocal=url;status.textContent='已选：'+f.name+'。点播放开始。';});
+        volume.addEventListener('input',()=>{clockAudio.volume=Number(volume.value)/100;});volume.addEventListener('change',()=>{if(!saveMusic())status.textContent='音量已调整，但设置未能保存。';});
+        const save=click('保存音乐设置',()=>{const web=musicUrl(page.value),audio=musicUrl(source.value);if((page.value.trim()&&!web)||(source.value.trim()&&!audio)){status.textContent='请输入完整的 HTTPS 地址。';return;}if(!saveMusic()){status.textContent='未能保存设置。';return;}if(audio)setSource(audio);else if(!clockLocal){clockAudio.pause();clockAudio.removeAttribute('src');clockAudio.load();}status.textContent='设置已保存。不会自动播放。';});
+        panel.append(title,label('音乐网页链接',page),link,label('音频直链（可选）',source),label('选择本地音频',local),label('音量',volume),save,play,status,make('small','普通分享链接在新标签打开，音量在原网页或 App 调；此处音量只控制本页音频。部分手机请用系统音量键。'));body.append(panel);
+      }
+      function indicator(){const a=started();trackTimerMusic(a);focusBtn.textContent=a?'🍅 '+clockText(a).replace('番茄钟 · ',''):'🍅 番茄钟';
         const running=!!a?.practice;toolbarTimer.hidden=!running;tools.classList.toggle('v15-timing',running);let text='';
         if(running){text=clockText(a);showTimerNotice(a);}
         if(toolbarTimer.textContent!==text)toolbarTimer.textContent=text;
       }indicator();setInterval(indicator,1000);
-      function openClock(task){const {d,body}=dialog4('番茄钟');const a=started();if(a){const remaining=()=>Math.max(0,Math.ceil((a.start+a.minutes*60000-Date.now())/1000)),txt=make('p');const tick=()=>{const s=remaining();txt.textContent=a.note+' · '+(s?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'目标时间已到，可结束并记录');};tick();const tickId=setInterval(tick,1000);d.addEventListener('close',()=>clearInterval(tickId));body.append(txt,click('结束并记录',()=>{if(!putSlot(a.start,Date.now(),a.module,a.note,'番茄钟')){txt.textContent='与已有记录重叠，或保存失败。可取消计时后手动补录。';return;}delete db.running;savePreview();indicator();planPaint();timePaint();d.close();}),click('取消计时（不记录）',()=>{delete db.running;savePreview();indicator();d.close();}));}else{const today=db.plan[day()]||[],linked=select4([['','自定义事项'],...today.map((x,i)=>[String(i),x.text])]),note=field('text',task?.text||''), m=select4([...names,'其他'].map(x=>[x,x])),mins=field('number','25');m.value=task?.module||matchModule(note.value)||'其他';linked.addEventListener('change',()=>{const x=linked.value!==''?today[Number(linked.value)]:null;if(x){note.value=x.text;m.value=x.module||matchModule(x.text)||'其他'}});if(task)linked.value=String(today.indexOf(task));const err=make('p');body.append(label('关联今日待办',linked),label('事项',note),label('模块',m),label('目标分钟',mins),err,click('开始计时',()=>{if(!note.value.trim()||!Number.isInteger(+mins.value)||+mins.value<1||+mins.value>180){err.textContent='请输入事项及 1–180 分钟。';return;}db.running={start:Date.now(),note:note.value.trim().slice(0,160),module:m.value,minutes:+mins.value};if(!savePreview()){delete db.running;err.textContent='浏览器未能保存计时。';return;}indicator();d.close();}));}d.showModal();}
+      function openClock(task){const {d,body}=dialog4('番茄钟');const a=started();timerFace(body,d,started);if(a){const remaining=()=>Math.max(0,Math.ceil((a.start+a.minutes*60000-Date.now())/1000)),txt=make('p');const tick=()=>{const s=remaining();txt.textContent=a.note+' · '+(s?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'目标时间已到，可结束并记录');};tick();const tickId=setInterval(tick,1000);d.addEventListener('close',()=>clearInterval(tickId));body.append(txt,click('结束并记录',()=>{if(!putSlot(a.start,Date.now(),a.module,a.note,'番茄钟')){txt.textContent='与已有记录重叠，或保存失败。可取消计时后手动补录。';return;}delete db.running;savePreview();indicator();planPaint();timePaint();d.close();}),click('取消计时（不记录）',()=>{delete db.running;savePreview();indicator();d.close();}));}else{const today=db.plan[day()]||[],linked=select4([['','自定义事项'],...today.map((x,i)=>[String(i),x.text])]),note=field('text',task?.text||''), m=select4([...names,'其他'].map(x=>[x,x])),mins=field('number','25');m.value=task?.module||matchModule(note.value)||'其他';linked.addEventListener('change',()=>{const x=linked.value!==''?today[Number(linked.value)]:null;if(x){note.value=x.text;m.value=x.module||matchModule(x.text)||'其他'}});if(task)linked.value=String(today.indexOf(task));const err=make('p');body.append(label('关联今日待办',linked),label('事项',note),label('模块',m),label('目标分钟',mins),err,click('开始计时',()=>{if(!note.value.trim()||!Number.isInteger(+mins.value)||+mins.value<1||+mins.value>180){err.textContent='请输入事项及 1–180 分钟。';return;}db.running={start:Date.now(),note:note.value.trim().slice(0,160),module:m.value,minutes:+mins.value};if(!savePreview()){delete db.running;err.textContent='浏览器未能保存计时。';return;}indicator();d.close();}));}d.showModal();}
       let planDay=day();
       function planPaint(){const rows=db.plan[planDay]||[], todayRows=db.plan[day()]||[];const build=(x,editable)=>{const el=make('li');el.className='v4-task';el.classList.toggle('plan-done',!!x.done);if(editable){const c=field('checkbox');c.checked=x.done;c.onchange=()=>{x.done=c.checked;savePreview();planPaint()};el.append(c);}el.append(make('span',(editable?'':x.done?'✓ ':'○ ')+x.text));const m=x.module||matchModule(x.text);if(m||x.quantity){const tag=make('small',[m,x.quantity?x.quantity+' 题':''].filter(Boolean).join(' · '));tag.className='plan-tag';el.append(tag);}if(editable){if(m)el.append(click('去做',()=>{enter('subject',m);pendingTask=x;}));el.append(click('编辑',()=>editTask(x)));const del=click('删除',()=>{const i=rows.indexOf(x);if(i<0)return;rows.splice(i,1);if(!savePreview()){rows.splice(i,0,x);toast('删除未保存');return;}planPaint();});del.classList.add('plan-delete');el.append(del);}return el};planList.replaceChildren(...[...rows].sort((a,b)=>Number(a.done)-Number(b.done)).map((x,i)=>{const row=build(x,true);row.prepend(make('b',String(i+1)));row.firstElementChild.className='v29-plan-number';return row;}));tasks.replaceChildren(...todayRows.map(x=>build(x,false)));if(!todayRows.length)tasks.append(make('li','暂无待办，到「每日计划」添加。'));if(!rows.length)planList.append(make('li','暂无待办。'));
         const date=axisDate.value||day(), begin=Date.parse(date+'T00:00'), end=new Date(begin);end.setDate(end.getDate()+1);const clip=(a,b)=>[Math.max(a,begin),Math.min(b,+end)];
@@ -2601,7 +2622,7 @@ html.sally-app .sally-reference .v19-saying{display:grid;gap:4px;align-self:stre
         body.append(label('自定义起日',a),label('自定义止日',b),click('应用日期',render),click('显示全部',()=>{a.value=b.value='';render()}),status,list,make('h3','导出所选日期'),exports,make('h3','导出全部时间轴'),dataExport('Sally-时间轴-全部',all));render();d.showModal();}
 top.append(click('番茄钟',()=>db.running?.practice?openPracticeRunning():db.running||!S.paper||S.paper.submitted?openClock():askPractice()));markNav('home');
 
-      function openPracticeRunning(){const {d,body}=dialog4('练习计时'),p=make('p'),toggle=click('暂停计时',()=>{if(db.running?.practice){pauseOrResume(db.running);tick();}});const tick=()=>{const x=db.running;if(!x)return;p.textContent=clockText(x);toggle.textContent=x.pausedAt?'继续计时':'暂停计时';};tick();const id=setInterval(tick,400);d.addEventListener('close',()=>clearInterval(id),{once:true});body.append(p,toggle,click('返回作答',()=>d.close()),click('结束本次计时',()=>{if(finishSession())d.close()}));d.showModal();}
+      function openPracticeRunning(){const {d,body}=dialog4('练习计时');timerFace(body,d,started);const p=make('p'),toggle=click('暂停计时',()=>{if(db.running?.practice){pauseOrResume(db.running);tick();}});const tick=()=>{const x=db.running;if(!x)return;p.textContent=clockText(x);toggle.textContent=x.pausedAt?'继续计时':'暂停计时';};tick();const id=setInterval(tick,400);d.addEventListener('close',()=>clearInterval(id),{once:true});body.append(p,toggle,click('返回作答',()=>d.close()),click('结束本次计时',()=>{if(finishSession())d.close()}));d.showModal();}
 
       const iconArt={home:'M3 10l9-7 9 7v10h-6v-6H9v6H3z',time:'M12 5v7l4 2 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',bars:'M4 20V9h4v11zm6 0V4h4v16zm6 0v-8h4v8z',book:'M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3z M12 6v15',plan:'M4 6h16v14H4z M8 3v5m8-5v5M4 10h16m-11 5 2 2 4-4',bulb:'M9 19h6m-5 3h4M8 16v-2a6 6 0 1 1 8 0v2z',talk:'M3 4h18v13H9l-5 4v-4H3z M7 9h10m-10 4h6',shapes:'M3 5h7v7H3z m10 0h8l-4 7z M8 20a4 4 0 1 1 8 0z',math:'M4 7h7M7.5 3.5v7M15 6h6M4 17h7m4-3 6 6m0-6-6 6',data:'M4 20V5m0 15h16M7 15l4-5 4 2 5-6',science:'M9 3h6m-5 0v7l-5 8q-2 3 2 3h10q4 0 2-3l-5-8V3M8 15h8',paper:'M5 3h10l4 4v14H5z M14 3v5h5M8 12h8m-8 4h8',mix:'M3 6h3c5 0 5 12 11 12h4m-4-4 4 4-4 4M3 18h3c5 0 5-12 11-12h4m-4-4 4 4-4 4',wrong:'M5 4h14v16H5z M9 9l6 6m0-6-6 6',star:'M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z',settings:'M4 6h16M4 12h16M4 18h16M9 4v4m6 2v4m-5 2v4'};
       const iconKeys={'首页':'home','考试倒计时':'time','每日统计':'bars','刷题总览':'book','每日计划':'plan','公基与常识':'bulb','言语理解':'talk','判断推理':'shapes','数量关系':'math','资料分析':'data','科学推理':'science','真题套卷':'paper','综合随机':'mix','错题本':'wrong','收藏本':'star','设置':'settings'};
@@ -2929,7 +2950,34 @@ const all=[...animals,...flowers], key='sally-appearance-local-v1';let prefs={};
 const el=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e;};const bArt=el('span','','v28-banner-art'),gArt=el('span','','v28-goal-art');for(const [host,x] of [[banner,bArt],[goal,gArt]]){x.setAttribute('aria-hidden','true');host.append(x);}
 const panel=el('section','','v28-appearance'), status=el('p');status.setAttribute('role','status');setting.append(panel);panel.append(el('h3','工作台贴纸'));const stickers=el('div','','v28-options'), avatars=el('div','','v28-options');panel.append(stickers,el('h3','我的头像'),avatars);
 function applyArt(el,item){el.style.backgroundImage=item[2]?'':'var(--v27-plant'+item[0].slice(1)+')';el.textContent=item[2];}
-function paint(){const sticker=all.find(x=>x[0]===prefs.sticker)||all[0];root.dataset.v28Sticker=sticker[0];for(const x of [bArt,gArt]){x.hidden=sticker[0]==='rabbit';applyArt(x,sticker);}
+
+const navThemes=[['classic','经典彩色','◈ ▤ ✦'],['ink','简约线条','⌂ ▤ ☆'],['garden','花园手账','🏡 🌷 🌿'],['stationery','文具贴纸','📚 ✏️ 📌']];
+const themeBox=el('section','','sally-nav-themes'),themeChoices=el('div','','sally-nav-theme-choices');themeBox.append(el('h3','侧边栏图标'),themeChoices);panel.append(themeBox);
+for(const [key,name,preview] of navThemes){const b=el('button','','btn');b.type='button';b.dataset.sallyNavOption=key;const art=el('span',preview,'sally-nav-theme-preview');art.setAttribute('aria-hidden','true');b.append(art,el('span',name));b.onclick=()=>save({...prefs,navTheme:key});themeChoices.append(b);}
+function paintNavTheme(){const theme=navThemes.some(x=>x[0]===prefs.navTheme)?prefs.navTheme:'classic';root.dataset.sallyNavTheme=theme;for(const b of themeChoices.children)b.setAttribute('aria-pressed',String(b.dataset.sallyNavOption===theme));}
+const customBox=el('details','','sally-custom-look'), form=el('div','','sally-look-form'), lookStatus=el('p');lookStatus.setAttribute('role','status');customBox.append(el('summary','自定义配色、背景与贴纸'),form);panel.append(customBox);
+const photoValid=x=>typeof x==='string'&&x.length<400000&&/^data:image\/(?:webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(x);
+const colors={base:'#fff6ee',accent:'#bf788d'}, colorValid=x=>typeof x==='string'&&/^#[0-9a-f]{6}$/i.test(x);
+const fieldLook=(tag,name,type)=>{const l=el('label',name),x=el(tag);if(type)x.type=type;l.append(x);form.append(l);return x;};
+const enabled=fieldLook('input','启用自选配色','checkbox'),base=fieldLook('input','背景底色','color'),accent=fieldLook('input','强调色','color'),bg=fieldLook('input','选择背景图片','file'),st=fieldLook('input','选择自制贴纸','file'),strength=fieldLook('input','背景显眼程度','range'),size=fieldLook('input','贴纸大小','range');
+for(const x of [bg,st])x.accept='image/png,image/jpeg,image/webp';strength.min='10';strength.max='80';size.min='60';size.max='120';
+const bounded=(x,min,max,fallback)=>Number.isFinite(x)?Math.min(max,Math.max(min,x)):fallback;
+const localLook=()=>prefs.look&&typeof prefs.look==='object'?prefs.look:{};
+const buttonsLook=el('div','','sally-look-buttons');form.append(buttonsLook,lookStatus,el('small','选图后立即保存。图片仅保存在当前浏览器；清除网站数据前可导出完整备份。透明 PNG 或 WebP 适合当贴纸。'));
+const lookButton=(name,fn)=>{const b=el('button',name,'btn');b.type='button';b.onclick=fn;buttonsLook.append(b);return b;};
+function updateLook(change){save({...prefs,look:{...localLook(),...change}});lookStatus.textContent=status.textContent;}
+lookButton('移除背景图',()=>updateLook({background:''}));lookButton('移除自制贴纸',()=>updateLook({sticker:''}));lookButton('恢复预设外观',()=>{const next={...prefs};delete next.look;save(next);lookStatus.textContent=status.textContent;});
+function paintLook(){paintNavTheme();const look=localLook(),hasBg=photoValid(look.background),hasSticker=photoValid(look.sticker);root.toggleAttribute('data-sally-look-color',look.enabled===true);root.toggleAttribute('data-sally-look-bg',hasBg);root.toggleAttribute('data-sally-look-sticker',hasSticker);
+ enabled.checked=look.enabled===true;base.value=colorValid(look.base)?look.base:colors.base;accent.value=colorValid(look.accent)?look.accent:colors.accent;strength.value=String(bounded(look.strength,10,80,32));size.value=String(bounded(look.size,60,120,100));
+ root.style.setProperty('--sally-look-base',base.value);root.style.setProperty('--sally-look-accent',accent.value);root.style.setProperty('--sally-look-alpha',String(1-Number(strength.value)/100));root.style.setProperty('--sally-look-size',String(Number(size.value)/100));
+ if(hasBg)root.style.setProperty('--sally-look-image',`url("${look.background}")`);else root.style.removeProperty('--sally-look-image');
+ if(hasSticker)for(const x of [bArt,gArt]){x.hidden=false;x.textContent='';x.style.backgroundImage=`url("${look.sticker}")`;}
+}
+enabled.onchange=()=>updateLook({enabled:enabled.checked});base.onchange=()=>updateLook({base:base.value,enabled:true});accent.onchange=()=>updateLook({accent:accent.value,enabled:true});strength.oninput=()=>root.style.setProperty('--sally-look-alpha',String(1-Number(strength.value)/100));size.oninput=()=>root.style.setProperty('--sally-look-size',String(Number(size.value)/100));strength.onchange=()=>updateLook({strength:Number(strength.value)});size.onchange=()=>updateLook({size:Number(size.value)});
+let imageRevision=0;function chooseLookImage(input,kind,max){input.onchange=()=>{const f=input.files?.[0];input.value='';if(!f)return;const rev=++imageRevision;if(f.size>10000000||!/^image\/(png|jpeg|webp)$/.test(f.type)){lookStatus.textContent='请选择 10 MB 以内的 JPG、PNG 或 WebP。';return;}const url=URL.createObjectURL(f),image=new Image();image.onerror=()=>{URL.revokeObjectURL(url);if(rev===imageRevision)lookStatus.textContent='图片无法读取。';};image.onload=()=>{try{if(rev!==imageRevision)return;const w=image.naturalWidth,h=image.naturalHeight;if(!w||!h||w*h>30000000)throw Error('图片像素过大，请先缩小。');const c=el('canvas');let data='';for(const factor of [1,.75,.5]){const ratio=Math.min(1,max*factor/Math.max(w,h));c.width=Math.max(1,Math.round(w*ratio));c.height=Math.max(1,Math.round(h*ratio));c.getContext('2d').drawImage(image,0,0,c.width,c.height);data=c.toDataURL('image/webp',.75);if(photoValid(data))break;}if(!photoValid(data))throw Error('压缩后仍太大，请选更小的图片。');updateLook({[kind]:data});}catch(e){lookStatus.textContent=e.message||'图片处理失败。';}finally{URL.revokeObjectURL(url);}};image.src=url;};}
+chooseLookImage(bg,'background',1440);chooseLookImage(st,'sticker',420);
+
+function paint(){const sticker=all.find(x=>x[0]===prefs.sticker)||all[0];root.dataset.v28Sticker=sticker[0];for(const x of [bArt,gArt]){x.hidden=sticker[0]==='rabbit';applyArt(x,sticker);}paintLook();
  if(prefs.avatar==='custom'&&/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(prefs.photo||'')){const im=el('img');im.alt='';im.src=prefs.photo;avatar.replaceChildren(im);}else{const d=new Date(),day=Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000);avatar.textContent=animals.find(x=>x[0]===prefs.avatar)?.[2]||animals[day%animals.length][2];}
  for(const b of panel.querySelectorAll('[data-v28-option]'))b.setAttribute('aria-pressed',String((b.dataset.v28Group==='sticker'?sticker[0]:prefs.avatar||'daily')===b.dataset.v28Option));
 }
@@ -3012,6 +3060,68 @@ let lastY=0;rail.addEventListener('touchstart',e=>{lastY=e.touches[0]?.clientY||
  window.addEventListener('load',async()=>{try{const bytes=await cache('readonly');if(bytes&&!busy&&!started)await start(bytes,false);else if(!busy&&!started)status.textContent='请选择本地题库文件。';}catch{if(!busy&&!started)status.textContent='请选择本地题库文件。若浏览器限制存储，题库可能只在本次页面有效。';}},{once:true});
 })();</script>
 
+<style id="sally-music-clock">
+.sally-mini-clock{position:fixed;right:12px;bottom:calc(52px + env(safe-area-inset-bottom,0px));z-index:40;margin:0}.sally-mini-clock .btn{margin:0;background:var(--card,#fff);box-shadow:0 2px 12px #0002;border-radius:999px}.sally-mobile-nav .sally-mini-clock,.study-printing .sally-mini-clock{display:none}@media print{.sally-mini-clock{display:none}}.sally-clock-dialog{max-height:90vh;max-height:90dvh;overflow:auto}.sally-clock-face{width:min(100%,222px);aspect-ratio:1;margin:4px auto 10px;box-sizing:border-box;padding:11px;border-radius:50%;background:conic-gradient(var(--rim,#bd777a) var(--clock-fill,360deg),var(--mist,#f1e6df) 0);display:grid}.sally-clock-inner{border-radius:50%;display:flex;flex-direction:column;justify-content:center;align-items:center;background:var(--card,#fff);color:var(--ink);text-align:center}.sally-clock-inner strong{font-size:clamp(28px,9vw,53px);font-variant-numeric:tabular-nums;line-height:1.15}.sally-clock-inner small{margin-top:5px}.sally-clock-music{margin:7px 0;padding:7px;border:1px solid var(--line);border-radius:10px}.sally-clock-music label{display:grid;gap:3px;margin:5px 0}.sally-clock-music input{max-width:100%;min-width:0;box-sizing:border-box}.sally-clock-music [role=status]:empty{display:none}.sally-clock-music a:not([hidden]){display:inline-block;margin:3px 0}
+</style><!-- STATUS: DONE — music and clock update -->
+<style id="sally-custom-look-style">
+html.sally-app[data-sally-look-color]{--rim:var(--sally-look-accent);--mist:color-mix(in srgb,var(--sally-look-accent) 14%,var(--sally-look-base))}
+html.sally-app[data-sally-look-color] body{background-color:var(--sally-look-base)!important}
+html.sally-app[data-sally-look-bg] body{background-image:linear-gradient(rgb(255 255 255 / var(--sally-look-alpha)),rgb(255 255 255 / var(--sally-look-alpha))),var(--sally-look-image)!important;background-size:cover!important;background-position:center!important;background-attachment:fixed!important}
+html[data-sally-look-sticker] #sally-shared-banner .garden-art,html[data-sally-look-sticker] #goalHero .v20-rabbit{display:none!important}
+html[data-sally-look-sticker] :is(.v28-banner-art,.v28-goal-art){background-size:contain;scale:var(--sally-look-size);transform-origin:center right}
+.sally-custom-look{border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0}.sally-look-form{display:grid;gap:6px;margin-top:8px}.sally-look-form label{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sally-look-form input[type=file]{width:min(100%,270px);font-size:14px}.sally-look-buttons{display:flex;flex-wrap:wrap;gap:4px}.sally-look-form p:empty{display:none}
+</style><!-- STATUS: DONE — browser-local custom appearance -->
+<style id="sally-sidebar-readable">
+html.sally-app .sally-reference .sally-ref-item.btn{display:flex;align-items:center;justify-content:flex-start;gap:8px;padding:5px 7px;min-height:40px;font-size:16px;line-height:1.2;white-space:nowrap;min-width:0}
+html.sally-app .sally-reference .sally-ref-item .sally-ref-icon{flex:0 0 25px;width:25px;height:25px;font-size:17px}
+html.sally-app .sally-reference .sally-ref-icon svg{width:18px;height:18px}
+html.sally-app .sally-reference .sally-ref-text{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.sally-app .sally-reference .sally-group-title{font-size:12px;text-align:left;padding-inline:7px}
+@media(max-width:920px){html.sally-app .sally-rail.sally-reference{width:min(254px,85vw);padding-inline:8px}}
+</style><!-- STATUS: DONE — single-row sidebar -->
+<style id="sally-nav-icon-themes">
+.sally-nav-theme-choices{display:flex;gap:5px;flex-wrap:wrap;margin:5px 0}.sally-nav-theme-choices .btn[aria-pressed=true]{outline:2px solid var(--rim);outline-offset:-2px;background:var(--mist)}.sally-nav-theme-preview{display:block;font-size:15px;margin-bottom:3px}
+html[data-sally-nav-theme=ink] .sally-reference .sally-ref-item .sally-ref-icon{background:transparent;color:var(--ink,#514131)}
+html:is([data-sally-nav-theme=garden],[data-sally-nav-theme=stationery]) .sally-reference .sally-ref-item[data-v8-icon] .sally-ref-icon{background:transparent;font-size:17px;line-height:1}
+html:is([data-sally-nav-theme=garden],[data-sally-nav-theme=stationery]) .sally-reference .sally-ref-item[data-v8-icon] .sally-ref-icon svg{display:none}
+html:is([data-sally-nav-theme=garden],[data-sally-nav-theme=stationery]) .sally-reference .sally-ref-item[data-v8-icon] .sally-ref-icon::before{content:var(--nav-sticker,'📖')}
+html[data-sally-nav-theme=garden] .sally-reference [data-v8-icon=home]{--nav-sticker:"🏡"}
+html[data-sally-nav-theme=garden] .sally-reference [data-v8-icon=time]{--nav-sticker:"⏳"}
+html[data-sally-nav-theme=garden] .sally-reference [data-v8-icon=bars]{--nav-sticker:"🌿"}
+html[data-sally-nav-theme=garden] .sally-reference [data-v8-icon=book]{--nav-sticker:"📖"}
+html[data-sally-nav-theme=garden] .sally-reference [data-v8-icon=plan]{--nav-sticker:"🪴"}
+html[data-sally-nav-theme=garden] .sally-reference [data-v8-icon=bulb]{--nav-sticker:"🌼"}
+html[data-sally-nav-theme=garden] .sally-reference [data-v8-icon=talk]{--nav-sticker:"💬"}
+html[data-sally-nav-theme=garden] .sally-reference [data-v8-icon=shapes]{--nav-sticker:"🍄"}
+html[data-sally-nav-theme=garden] .sally-reference [data-v8-icon=math]{--nav-sticker:"🍎"}
+html[data-sally-nav-theme=garden] .sally-reference [data-v8-icon=data]{--nav-sticker:"🍋"}
+html[data-sally-nav-theme=garden] .sally-reference [data-v8-icon=science]{--nav-sticker:"🌱"}
+html[data-sally-nav-theme=garden] .sally-reference [data-v8-icon=paper]{--nav-sticker:"📜"}
+html[data-sally-nav-theme=garden] .sally-reference [data-v8-icon=mix]{--nav-sticker:"🍃"}
+html[data-sally-nav-theme=garden] .sally-reference [data-v8-icon=wrong]{--nav-sticker:"🍂"}
+html[data-sally-nav-theme=garden] .sally-reference [data-v8-icon=star]{--nav-sticker:"🌟"}
+html[data-sally-nav-theme=garden] .sally-reference [data-v8-icon=settings]{--nav-sticker:"⚙️"}
+html[data-sally-nav-theme=stationery] .sally-reference [data-v8-icon=home]{--nav-sticker:"📚"}
+html[data-sally-nav-theme=stationery] .sally-reference [data-v8-icon=time]{--nav-sticker:"⏰"}
+html[data-sally-nav-theme=stationery] .sally-reference [data-v8-icon=bars]{--nav-sticker:"📈"}
+html[data-sally-nav-theme=stationery] .sally-reference [data-v8-icon=book]{--nav-sticker:"📖"}
+html[data-sally-nav-theme=stationery] .sally-reference [data-v8-icon=plan]{--nav-sticker:"🗓️"}
+html[data-sally-nav-theme=stationery] .sally-reference [data-v8-icon=bulb]{--nav-sticker:"💡"}
+html[data-sally-nav-theme=stationery] .sally-reference [data-v8-icon=talk]{--nav-sticker:"✏️"}
+html[data-sally-nav-theme=stationery] .sally-reference [data-v8-icon=shapes]{--nav-sticker:"🧩"}
+html[data-sally-nav-theme=stationery] .sally-reference [data-v8-icon=math]{--nav-sticker:"📐"}
+html[data-sally-nav-theme=stationery] .sally-reference [data-v8-icon=data]{--nav-sticker:"📊"}
+html[data-sally-nav-theme=stationery] .sally-reference [data-v8-icon=science]{--nav-sticker:"🔬"}
+html[data-sally-nav-theme=stationery] .sally-reference [data-v8-icon=paper]{--nav-sticker:"📄"}
+html[data-sally-nav-theme=stationery] .sally-reference [data-v8-icon=mix]{--nav-sticker:"🎲"}
+html[data-sally-nav-theme=stationery] .sally-reference [data-v8-icon=wrong]{--nav-sticker:"📝"}
+html[data-sally-nav-theme=stationery] .sally-reference [data-v8-icon=star]{--nav-sticker:"📌"}
+html[data-sally-nav-theme=stationery] .sally-reference [data-v8-icon=settings]{--nav-sticker:"⚙️"}
+</style><!-- STATUS: DONE — sidebar icon themes -->
+<style id="sally-calendar-selection">
+html.sally-app .v11-cal-days button[aria-pressed="true"]{background:#974967!important;color:#fff!important;border-color:#974967!important;font-weight:750;position:relative}
+html.sally-app .v11-cal-days button.checked-in[aria-pressed="true"]::after{content:"";position:absolute;right:3px;bottom:3px;width:4px;height:4px;border-radius:50%;background:currentColor}
+</style><!-- STATUS: DONE - calendar date highlight -->
 </body>
 <!-- STATUS: PARTIAL — final study-plan layout awaits reference screenshot; mobile browser rendering not verified. -->
 </html>
