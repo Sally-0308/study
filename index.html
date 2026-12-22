@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN" data-palette="peach">
 <head>
+<meta name="sally-site-version" content="2026122201">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Sally 好好学习，天天向上！☀️</title>
@@ -3210,6 +3211,41 @@ html.sally-app body .qtext{font-size:var(--sally-question-fs)}html.sally-app bod
 .sally-font-preview{margin:.4em 0;line-height:1.5}
 </style><!-- STATUS: DONE - readable notes, font preview and nonoverlapping floating controls -->
 <style>.axis-edit-list .v17-axis-entry{grid-template-columns:minmax(65px,.65fr) minmax(0,1fr) auto;height:auto;min-height:43px;align-items:center}.axis-edit-list .v17-axis-entry .btn{margin:0;white-space:nowrap}</style><!-- STATUS: DONE - defer unfinished tasks and edit timeline -->
+<script type="application/x-sally-app" id="sally-update-check">
+(()=>{
+  const current=Number(document.querySelector('meta[name="sally-site-version"]').content);
+  function mount(){
+    const settings=document.getElementById('sally-settings');if(!settings||document.getElementById('sally-update-panel'))return;
+    const el=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e;};
+    const box=el('section','');box.className='sally-card';box.id='sally-update-panel';
+    const info=el('p','当前版本：'+current), check=el('button','检查更新'), apply=el('button','更新到最新版本'), status=el('p','');
+    check.type=apply.type='button';check.className=apply.className='btn';apply.hidden=true;status.setAttribute('role','status');
+    box.append(el('h2','网站版本'),info,check,apply,status);settings.append(box);
+    let target=null,checking=false;
+    check.onclick=async()=>{
+      if(checking)return;
+      if(!/^https?:$/.test(location.protocol)){status.textContent='请先在已发布的网页上打开工作台，再检查更新。';return;}
+      checking=true;check.disabled=true;apply.hidden=true;target=null;status.textContent='正在检查发布版本…';
+      const url=new URL(location.href);url.hash='';url.searchParams.set('_sally_update',String(Date.now()));
+      const abort=new AbortController(), timeout=setTimeout(()=>abort.abort(),12000);
+      try{
+        const response=await fetch(url,{cache:'no-store',mode:'same-origin',redirect:'error',signal:abort.signal});
+        if(!response.ok)throw new Error('HTTP '+response.status);
+        const text=await response.text();
+        const match=text.slice(0,4096).match(/<meta name="sally-site-version" content="(\d{10})">/);
+        if(!match){status.textContent='线上版本还没有版本标记。请确认新版 index.html 已发布后再试。';return;}
+        const latest=Number(match[1]);
+        if(latest>current){target=url;target.hash=location.hash;apply.hidden=false;status.textContent='发现新版：'+latest+'。请先保存正在做的题或编辑内容。';}
+        else if(latest===current)status.textContent='当前已是最新发布版本。';
+        else status.textContent='当前页面比线上发布版本新，暂不切换。';
+      }catch{status.textContent='暂时检查不到更新。请检查网络，稍后再试；当前页面没有改变。';}
+      finally{clearTimeout(timeout);checking=false;check.disabled=false;}
+    };
+    apply.onclick=()=>{if(target&&window.confirm('重新打开页面？请先保存正在编辑的内容或结束计时。此操作不会清除浏览器数据。'))location.replace(target.href);};
+  }
+  mount();document.addEventListener('sally-pages-ready',mount,{once:true});
+})();
+</script><!-- STATUS: DONE - explicit same-site update check -->
 </body>
 <!-- STATUS: PARTIAL — final study-plan layout awaits reference screenshot; mobile browser rendering not verified. -->
 </html>
