@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN" data-palette="peach">
 <head>
-<meta name="sally-site-version" content="2026122201">
+<meta name="sally-site-version" content="2026122301">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Sally 好好学习，天天向上！☀️</title>
@@ -792,7 +792,7 @@ html.sally-app .sally-reference .v19-saying{display:grid;gap:4px;align-self:stre
   const politicsCite=p=>'《2026政治理论讲义》PDF 第 '+p+' 页';
   const idiomCite=ps=>'《逻辑填空400词》PDF 第 '+ps.join('、')+' 页';
   const BASE_BACKUP_COUNT=BANK.length, BASE_BACKUP_SETS=Object.assign(Object.create(null),SETS);
-  try{const saved=JSON.parse(localStorage.getItem(PACKKEY)||'[]');if(Array.isArray(saved)) for(const raw of saved){try{const pack=normalizePack(raw);addPack(pack);ownedPacks.push(pack);}catch(e){console.warn('未恢复一份题包',e.message);}}}catch(e){}
+  try{const saved=JSON.parse(window.sallyPackStorage.getItem(PACKKEY)||'[]');if(Array.isArray(saved)) for(const raw of saved){try{const pack=normalizePack(raw);addPack(pack);ownedPacks.push(pack);}catch(e){console.warn('未恢复一份题包',e.message);}}}catch(e){}
   function displaySource(topic){const fullTitle=topic.replace(/（节选）$/,'');if(topic==='2023 广东事业单位统考（回忆版·试练）')return '2023 广东事业单位统考（回忆版）';return /^(基期|现期)-/.test(topic)&&PACKINFO[topic]?.kind==='module'&&SETS[topic]?.[0]<=136?'2027夸夸刷-'+fullTitle:fullTitle;}
   function syncSelectors(){
     const kind=$('bankKind').value, picker=$('setPicker');picker.replaceChildren();
@@ -829,7 +829,7 @@ html.sally-app .sally-reference .v19-saying{display:grid;gap:4px;align-self:stre
       try{if(file.size>3*1024*1024)throw Error('试用版每份题包上限 3 MB，请拆分。');const p=normalizePack(JSON.parse((await file.text()).replace(/^\uFEFF/,'')));if(my!==token)return;pending=p;status.textContent='核对结果：'+p.sets.map(s=>s.title+' '+s.questions.length+' 题').join('；');btn.disabled=false;}
       catch(e){if(my===token)status.textContent=e instanceof SyntaxError?'文件不是有效的 JSON 题包。':e.message;}
     });
-    btn.addEventListener('click',()=>{if(!pending)return;try{const pack=normalizePack(pending);localStorage.setItem(PACKKEY,JSON.stringify([...ownedPacks,pack]));ownedPacks.push(pack);addPack(pack);const first=pack.sets[0];for(const s of pack.sets)statsScopes[s.title]=[s.title];fillStatsScope();refreshModules();dialog.close();mode.value=first.kind;syncSelectors();if(first.kind==='module'){$('modulePicker').value=first.module;syncSelectors();}$('setPicker').value=first.title;switchSet(first.title);toast('导入成功 · 已保存在此浏览器');}catch(e){status.textContent=e.name==='QuotaExceededError'?'浏览器本地存储空间不足，原题库未改动。':e.message;}});
+    btn.addEventListener('click',async()=>{if(!pending||btn.disabled)return;btn.disabled=true;try{const pack=normalizePack(pending);await window.sallyPackStorage.setItem(PACKKEY,JSON.stringify([...ownedPacks,pack]));ownedPacks.push(pack);addPack(pack);const first=pack.sets[0];for(const s of pack.sets)statsScopes[s.title]=[s.title];fillStatsScope();refreshModules();dialog.close();mode.value=first.kind;syncSelectors();if(first.kind==='module'){$('modulePicker').value=first.module;syncSelectors();}$('setPicker').value=first.title;switchSet(first.title);toast('导入成功 · 已保存在此浏览器');}catch(e){status.textContent=e.name==='QuotaExceededError'?'浏览器本地存储空间不足，原题库未改动。':e.message;}finally{btn.disabled=false;}});
   }
 
   var DEFAULT_SET=SETS["基期-小试牛刀"]?"基期-小试牛刀":Object.keys(SETS)[0];
@@ -1956,13 +1956,9 @@ html.sally-app .sally-reference .v19-saying{display:grid;gap:4px;align-self:stre
       return [key,value];
     });
   }
-  function writeWorkbench(changes){
-    const applied=[];
-    try{
-      const edits=changes.map(([k,v])=>({k,v,old:localStorage.getItem(k)})).sort((a,b)=>((a.v?.length||0)-(a.old?.length||0))-((b.v?.length||0)-(b.old?.length||0)));
-      for(const e of edits){if(e.v===null)localStorage.removeItem(e.k);else localStorage.setItem(e.k,e.v);applied.push(e);if(localStorage.getItem(e.k)!==e.v)throw Error('verify');}
-    }catch(e){let ok=true;for(const {k,old} of applied.reverse()){try{if(old===null)localStorage.removeItem(k);else localStorage.setItem(k,old);if(localStorage.getItem(k)!==old)ok=false;}catch{ok=false;}}return (e.name==='QuotaExceededError'?'浏览器存储空间不足。':'浏览器未能保存或读回数据。')+(ok?' 原数据未替换。':' 无法确认回滚完整，请保留原备份。');}
-    return '';
+  async function writeWorkbench(changes){
+    try{await window.sallyPackStorage.batch(changes);return '';}
+    catch(e){return (e.name==='QuotaExceededError'?'浏览器存储额度不足。':e.message)+' 请保留原备份；不要清除网站数据。';}
   }
   function finishWorkbench(message){try{sessionStorage.setItem('sally-workbench-notice',message);}catch{}location.reload();}
   function exportFullBackup(){
@@ -2069,11 +2065,11 @@ html.sally-app .sally-reference .v19-saying{display:grid;gap:4px;align-self:stre
     function readBackup(file){return typeof file.text==='function'?Promise.resolve().then(()=>file.text()).then(text=>text||fallback(file),()=>fallback(file)):fallback(file);}
     function fallback(file){return new Promise((resolve,reject)=>{const fr=new FileReader();fr.onload=()=>resolve(String(fr.result));fr.onerror=()=>reject(Error('无法读取文件，请先将备份下载到手机后再选择。'));fr.readAsText(file);});}
     input.addEventListener('change',async()=>{const n=++token;reset();const file=input.files[0];if(!file)return;status.textContent='正在读取备份…';try{if(file.size>20*1024*1024)throw Error('备份超过 20 MB，未写入任何数据。');preview(await readBackup(file),n);}catch(e){problem(e,n);}});
-    btn.addEventListener('click',()=>{if(!ready||!consent.checked)return;
+    btn.addEventListener('click',async()=>{if(!ready||!consent.checked||btn.disabled)return;
       const restored=ready;
       const next=[[KEY,JSON.stringify(restored.state)],[PACKKEY,JSON.stringify(restored.packs)],[goalsKey,JSON.stringify(restored.countdowns)]];
       btn.disabled=true;status.textContent='正在保存备份…';
-      const error=writeWorkbench([...next,...(restored.extras||[])]);
+      const error=await writeWorkbench([...next,...(restored.extras||[])]);
       if(error){status.textContent='恢复未完成：'+error;btn.disabled=false;return;}
       const message='恢复成功 · 已载入 '+restored.time.toLocaleString()+' 的备份。';
       try{
@@ -2127,11 +2123,9 @@ html.sally-app .sally-reference .v19-saying{display:grid;gap:4px;align-self:stre
     for(const row of Object.values(state.daily||{}))if(row.topics)delete row.topics[title];
     return {state,packs};
   }
-  function writeSetChange(state,packs){
-    const changes=[[KEY,JSON.stringify(state)],[PACKKEY,JSON.stringify(packs)]].map(([k,v])=>({k,v,old:localStorage.getItem(k)})).sort((a,b)=>(a.v.length-(a.old?.length||0))-(b.v.length-(b.old?.length||0)));
-    const done=[];
-    try{for(const c of changes){localStorage.setItem(c.k,c.v);done.push(c);}}
-    catch(e){for(const c of done.reverse()){if(c.old===null)localStorage.removeItem(c.k);else localStorage.setItem(c.k,c.old);}throw e;}
+  async function writeSetChange(state,packs){
+    const error=await writeWorkbench([[KEY,JSON.stringify(state)],[PACKKEY,JSON.stringify(packs)]]);
+    if(error)throw Error(error);
   }
   function setupSetManager(){
     const d=$('manageDialog'),list=$('manageList'),info=$('manageStatus');
@@ -2144,10 +2138,11 @@ html.sally-app .sally-reference .v19-saying{display:grid;gap:4px;align-self:stre
         name.textContent=set.title+' · '+set.questions.length+' 题 · '+(enabled?'使用中':'已停用');row.append(name);
         for(const [caption,remove] of [[enabled?'停用':'启用',false],['删除',true]]){
           const btn=document.createElement('button');btn.type='button';btn.className='btn';btn.textContent=caption;btn.setAttribute('aria-label',caption+'：'+set.title);
-          btn.addEventListener('click',()=>{
+          btn.addEventListener('click',async()=>{
+            if(btn.disabled)return;
             if(remove&&!confirm('删除「'+set.title+'」？该题集的笔记、错题、收藏和答题记录将移除；含该题的当前随机卷也会丢弃。每日历史总量保留。建议先导出完整备份。'))return;
-            try{const x=buildSetChange(set.title,remove);writeSetChange(x.state,x.packs);location.reload();}
-            catch(e){info.textContent='保存未完成，请先导出完整备份，再检查浏览器的存储空间。';}
+            try{btn.disabled=true;const x=buildSetChange(set.title,remove);await writeSetChange(x.state,x.packs);location.reload();}
+            catch(e){btn.disabled=false;info.textContent='保存未完成：'+e.message;}
           });row.append(btn);
         }
         list.append(row);
@@ -2559,7 +2554,7 @@ html.sally-app .sally-reference .v19-saying{display:grid;gap:4px;align-self:stre
         const options=[['records','作答、错题、收藏、题目笔记及学习统计'],['plans','每日计划与打卡'],['timeline','练习用时、时间轴与计时器'],['notes','导入的每日速记资料'],['goals','倒计时事项'],['packs','我导入的题集（会同时清除刷题记录）'],['prefs','配色、头像、标题、天气城市及其他设置']];
         const checks=new Map(), ack=field('checkbox'),msg=make('p');msg.setAttribute('role','status');
         const picked=()=>new Set([...checks].filter(([,x])=>x.checked).map(([k])=>k));
-        const go=click('确认重置',()=>{
+        const go=click('确认重置',async()=>{
           const sel=picked();if(!sel.size||!ack.checked)return;
           const changes=new Map(), full=sel.size===options.length, extra=k=>changes.set(extraKeys[k],null);
           if(full){for(const k of [KEY,PACKKEY,goalsKey,...Object.values(extraKeys)])changes.set(k,null);}
@@ -2575,7 +2570,7 @@ html.sally-app .sally-reference .v19-saying{display:grid;gap:4px;align-self:stre
             if(prefs){for(const k of ['layout','weather','noteCounts','appearance','titles','palette'])extra(k);delete next.quote;}
             if(JSON.stringify(next)!==JSON.stringify(db))changes.set(dashboardKey,JSON.stringify({days:{},plan:{},...next}));
           }
-          const error=writeWorkbench([...changes]);if(error){msg.textContent=error;return;}const message=full?'全部个人数据已重置，内置题库已保留。':'所选内容已重置，未选内容已保留。';
+          const error=await writeWorkbench([...changes]);if(error){msg.textContent=error;return;}const message=full?'全部个人数据已重置，内置题库已保留。':'所选内容已重置，未选内容已保留。';
           $('restoreNotice').textContent=message;
           try{
             if(changes.has(PACKKEY)){
@@ -3127,12 +3122,38 @@ let lastY=0;rail.addEventListener('touchstart',e=>{lastY=e.touches[0]?.clientY||
 
 <style id="sally-pages-gate-css">html:not(.sally-pages-running) body>:not(#sally-pages-gate):not(script){display:none!important}#sally-pages-gate{box-sizing:border-box;max-width:580px;margin:12vh auto 0;padding:18px;color:#30242a;background:#fff8f2;border:1px solid #deaab7;border-radius:18px}#sally-pages-gate[hidden]{display:none}#sally-pages-message{white-space:pre-line}#sally-pages-gate input{max-width:100%}</style>
 <section id="sally-pages-gate" aria-label="首次加载题库"><h1>Sally · 学习小屋</h1><p>首次使用，请选择本地的 <strong>Sally-本地题库-v36.sallybank</strong>。文件只在此浏览器读取，不上传到 GitHub。</p><label>选择本地题库 <input id="sally-pages-file" type="file" accept=".sallybank"></label><p id="sally-pages-message" role="status">正在检查此浏览器是否已有题库…</p><small>若浏览器清除网站数据，下次需重新选文件。学习记录请另外导出完整备份。</small></section>
+<script>/* Sally v37: imported packs use IndexedDB; small existing settings stay in localStorage. */
+(()=>{
+'use strict';
+const native=window.localStorage, values=new Map();
+let database, initialized=false, locked=false;
+const DB='sally-workbench-storage-v37', STORE='data', JOURNAL='pending-local-rollback';
+function transaction(mode,work){return new Promise((resolve,reject)=>{const t=database.transaction(STORE,mode),s=t.objectStore(STORE);let value;try{work(s,x=>{value=x},t)}catch(e){t.abort();reject(e);return}t.oncomplete=()=>resolve(value);t.onabort=()=>reject(t.error||Error('数据库事务已取消'));t.onerror=()=>{};});}
+const get=k=>transaction('readonly',(s,set)=>{const r=s.get(k);r.onsuccess=()=>set(r.result)});
+function restoreLocal(rows){for(const [k,v] of rows){if(v===null)native.removeItem(k);else native.setItem(k,v);if(native.getItem(k)!==v)throw Error('旧数据恢复核对失败，请保留原备份。')}}
+function busy(on){let d=document.getElementById('sally-storage-busy');if(!d){d=document.createElement('dialog');d.id='sally-storage-busy';d.textContent='正在安全保存数据，请勿关闭页面…';document.body.append(d);d.addEventListener('cancel',e=>e.preventDefault())}if(on&&!d.open)d.showModal();if(!on&&d.open)d.close();}
+async function init(){if(initialized)return;database=await new Promise((resolve,reject)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('请关闭其他 Sally 页面后重试。'))});database.onversionchange=()=>{database.close();initialized=false};
+const pending=await get(JOURNAL);if(pending){restoreLocal(pending);await transaction('readwrite',s=>s.delete(JOURNAL))}
+const entries=await transaction('readonly',(s,set)=>{const r=s.openCursor(),rows=[];r.onsuccess=()=>{const c=r.result;if(c){if(c.key!==JOURNAL)rows.push([c.key,c.value]);c.continue()}else set(rows)}});for(const [k,v] of entries)values.set(k,v);
+// Migrate only Sally imported-pack keys. Keep legacy data until IDB commits.
+const legacy=[];for(let i=0;i<native.length;i++){const k=native.key(i);if(k&&k.endsWith(':packs:v1'))legacy.push([k,native.getItem(k)])}
+for(const [k,v] of legacy){if(!values.has(k)){await transaction('readwrite',s=>{const r=s.put(v,k);r.onsuccess=()=>{const q=s.get(k);q.onsuccess=()=>{if(q.result!==v)throw Error('题包迁移核对失败')}}});values.set(k,v)}try{if(native.getItem(k)===v)native.removeItem(k)}catch{}}
+initialized=true;}
+function read(k){return values.has(k)?values.get(k):null}
+async function batch(changes){if(!initialized)throw Error('题库存储尚未就绪');if(locked)throw Error('另一次保存尚未完成，请稍后重试');locked=true;busy(true);const packs=changes.filter(([k])=>k.endsWith(':packs:v1')),small=changes.filter(([k])=>!k.endsWith(':packs:v1')),old=small.map(([k])=>[k,native.getItem(k)]);let prepared=false;
+try{await transaction('readwrite',s=>s.put(old,JOURNAL));prepared=true;for(const [k,v] of small){if(v===null)native.removeItem(k);else native.setItem(k,v);if(native.getItem(k)!==v)throw Error('保存后核对失败')}
+await transaction('readwrite',s=>{for(const [k,v] of packs){if(v===null)s.delete(k);else s.put(v,k)}s.delete(JOURNAL)});for(const [k,v] of packs){if(v===null)values.delete(k);else values.set(k,v)}
+}catch(e){if(prepared){try{restoreLocal(old);await transaction('readwrite',s=>s.delete(JOURNAL))}catch(rollback){throw Error('保存失败，回滚待完成。请重新打开同一网址并保留原备份。')}}throw e}finally{locked=false;busy(false)}}
+window.sallyPackStorage={init,getItem:read,setItem:(k,v)=>batch([[k,v]]),batch};
+window.addEventListener('beforeunload',e=>{if(locked){e.preventDefault();e.returnValue=''}});
+})();
+</script>
 <script>(()=>{
  const input=document.getElementById('sally-pages-file'),gate=document.getElementById('sally-pages-gate'),status=document.getElementById('sally-pages-message'),expected='9bf246f4fe8fb58abbc5981225e6ef754ae985d963aaa76476a8f23f41846132';let busy=false,started=false;
  const db=()=>new Promise((ok,fail)=>{const r=indexedDB.open('sally-local-bank-v36',1);r.onupgradeneeded=()=>r.result.createObjectStore('data');r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error);r.onblocked=()=>fail(Error('题库存储正被另一个页面占用。'));});
  async function cache(mode,bytes){const d=await db();try{return await new Promise((ok,fail)=>{const t=d.transaction('data',mode),store=t.objectStore('data'),r=mode==='readonly'?store.get(expected):store.put(bytes,expected);t.oncomplete=()=>ok(r.result);t.onabort=t.onerror=()=>fail(t.error);});}finally{d.close();}}
  async function decode(bytes){if(bytes.byteLength!==45760397)throw Error('文件大小不符，请选择对应的 Sally-本地题库-v36.sallybank，不要选查看包或备份。');if(!globalThis.crypto?.subtle||typeof DecompressionStream!=='function')throw Error('此浏览器无法打开题库，请用支持的新版 Safari、Chrome 或 Edge，从 HTTPS 网页打开。');const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');if(hash!==expected)throw Error('题库文件不完整，请重新下载原附件。');const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));return JSON.parse(await new Response(stream).text());}
- async function start(bytes,store){if(busy||started)return;busy=true;input.disabled=true;status.textContent='正在读取题库，请稍等…';try{const payload=await decode(bytes);for(const group of [payload.images,payload.fix])for(const rows of Object.values(group))for(const pic of rows)pic.src=payload.media[pic.src];delete payload.media;let saved=true;if(store){try{await cache('readwrite',bytes);}catch{saved=false;}}window.sallyPagesData=payload;for(const old of document.querySelectorAll('script[type="application/x-sally-app"]')){const sc=document.createElement('script');sc.textContent=old.textContent;old.replaceWith(sc);}document.dispatchEvent(new Event('sally-pages-ready'));delete window.sallyPagesData;document.documentElement.classList.add('sally-pages-running');gate.hidden=true;started=true;if(!saved){const msg=document.getElementById('restoreNotice');if(msg)msg.textContent='题库已在本页打开，但浏览器未能保存，下次请重新选文件。';const toast=document.getElementById('toast');if(toast){toast.textContent='题库仅在本页使用，下次需要重新选择文件。';toast.classList.add('on');setTimeout(()=>toast.classList.remove('on'),5500);}}}catch(e){status.textContent=e.message||'题库读取失败，请重选文件。';}finally{busy=false;if(!started)input.disabled=false;}}
+ async function start(bytes,store){if(busy||started)return;busy=true;input.disabled=true;status.textContent='正在读取题库，请稍等…';try{await window.sallyPackStorage.init();const payload=await decode(bytes);for(const group of [payload.images,payload.fix])for(const rows of Object.values(group))for(const pic of rows)pic.src=payload.media[pic.src];delete payload.media;let saved=true;if(store){try{await cache('readwrite',bytes);}catch{saved=false;}}window.sallyPagesData=payload;for(const old of document.querySelectorAll('script[type="application/x-sally-app"]')){const sc=document.createElement('script');sc.textContent=old.textContent;old.replaceWith(sc);}document.dispatchEvent(new Event('sally-pages-ready'));delete window.sallyPagesData;document.documentElement.classList.add('sally-pages-running');gate.hidden=true;started=true;if(!saved){const msg=document.getElementById('restoreNotice');if(msg)msg.textContent='题库已在本页打开，但浏览器未能保存，下次请重新选文件。';const toast=document.getElementById('toast');if(toast){toast.textContent='题库仅在本页使用，下次需要重新选择文件。';toast.classList.add('on');setTimeout(()=>toast.classList.remove('on'),5500);}}}catch(e){status.textContent=e.message||'题库读取失败，请重选文件。';}finally{busy=false;if(!started)input.disabled=false;}}
  input.onchange=async()=>{const f=input.files?.[0];if(!f)return;if(f.size!==45760397){status.textContent='请选择本地题库 .sallybank 文件，不要选 ZIP、JSON 备份或 HTML。';return;}try{await start(await f.arrayBuffer(),true);}catch{status.textContent='读不到文件，请下载后重新选择。';}finally{input.value='';}};
  window.addEventListener('load',async()=>{try{const bytes=await cache('readonly');if(bytes&&!busy&&!started)await start(bytes,false);else if(!busy&&!started)status.textContent='请选择本地题库文件。';}catch{if(!busy&&!started)status.textContent='请选择本地题库文件。若浏览器限制存储，题库可能只在本次页面有效。';}},{once:true});
 })();</script>
