@@ -483,7 +483,7 @@ html.sally-app .sally-reference .v19-saying{display:grid;gap:4px;align-self:stre
 .v22-idioms{margin-top:12px;padding-top:8px;border-top:1px solid var(--line)}.v22-idioms h3{margin:0 auto 0 0;font-size:.94rem}.v22-idioms small{display:block;margin-top:5px;font-size:.72rem;color:var(--muted)}
 .v18-notes .sally-v1-controls label{display:inline-flex;align-items:center;gap:4px;font-size:.8rem;white-space:nowrap}.v18-notes .sally-v1-controls select{font-size:inherit;max-width:100%}
 </style>
-</head>
+<style>.qtext{white-space:pre-line}</style></head>
 <body>
 <div class="wrap" id="gardenHome"><nav class="garden-nav" aria-label="学习工作台导航"><strong>学习小屋</strong><a href="#gardenHome">首页</a><a href="#gardenToday">今日计划</a><a href="#gardenBank">题集</a><a href="#gardenPractice">开始刷题</a></nav>
   <header>
@@ -648,7 +648,7 @@ html.sally-app .sally-reference .v19-saying{display:grid;gap:4px;align-self:stre
         <div class="q">
           <div class="qhead">
             <span class="no" id="dNo">原题 01</span>
-            <span class="tag" id="dSeen">首次出现</span>
+            <span class="tag" id="dSeen" aria-live="polite">已作答 0 次</span>
             <span class="tag type" id="dType">单选</span>
             <span class="tag" id="dRetry" hidden>错题重练</span>
             <span class="tag" id="dTopic" hidden></span>
@@ -905,6 +905,11 @@ html.sally-app .sally-reference .v19-saying{display:grid;gap:4px;align-self:stre
     if(r.attempts==null) r.attempts=0;
     return r;
   }
+  function attemptLabel(id){
+    const r=S.rec[id];
+    const n=v=>Number.isSafeInteger(v)&&v>=0?v:0;
+    return "已作答 "+Math.max(n(r?.attempts),n(r?.right)+n(r?.wrong))+" 次";
+  }
   function applyResult(id, score){
     var r=rec(id); r.seen++; r.attempts++; r.lastScore=score;r.at=Date.now();if(score<.999){r.wrongAt=r.at;r.archived=false;}if(S.special.includes('本复习'))r.reviewed=true;
     if(score>=0.999){ r.right++; r.streak++; if(r.streak>=2) r.mastered=true; }
@@ -1095,6 +1100,7 @@ html.sally-app .sally-reference .v19-saying{display:grid;gap:4px;align-self:stre
     var h=[];
     h.push('<article class="q" data-id="'+q.id+'" id="pq-'+q.id+'">');
     h.push('<div class="qhead"><span class="no">第 '+(q.no??(k+1))+' 题</span>'+(year?'':'<span class="tag type">'+TYPE_NAME[q.type]+'</span><span class="tag">'+esc(displaySource(q.topic||""))+'</span>'));
+    h.push('<span class="tag sally-attempt-count">'+attemptLabel(q.id)+'</span>');
     if(res) h.push('<span class="tag">'+Math.round(res.score*100)+'%</span>');
     h.push('<button class="star'+(isFav(q.id)?"":" off")+'" type="button" data-fav="'+q.id+'" title="收藏">'+(isFav(q.id)?"★":"☆")+'</button>');
     h.push('</div>');
@@ -1108,7 +1114,7 @@ html.sally-app .sally-reference .v19-saying{display:grid;gap:4px;align-self:stre
 
   function pictureParts(parts){return '<span class="original-wrap" style="display:block">'+parts.map(function(item){return '<img class="original-img" loading="lazy" width="'+item.w+'" height="'+item.h+'" alt="原题截图，PDF 第 '+item.page+' 页" src="data:image/webp;base64,'+item.src+'">';}).join('')+'</span>';}
   function formatQText(q){
-    if(ORIGINALS[q.id]) return (q.no?esc(q.q)+"<br>":"")+'<span class="original-label">原题与材料 · 点击图片可放大</span>'+pictureParts(ORIGINALS[q.id]);
+    if(ORIGINALS[q.id]) return ((q.no||TEXT_ONLY.has(q.id))?esc(q.q)+"<br>":"")+'<span class="original-label">原题与材料 · 点击图片可放大</span>'+pictureParts(ORIGINALS[q.id]);
     if(q.type!=="blank") return esc(q.q);
     var parts=q.q.split(/\{\{\d+\}\}/);
     return esc(parts[0]||"")+" …";
@@ -1356,7 +1362,8 @@ html.sally-app .sally-reference .v19-saying{display:grid;gap:4px;align-self:stre
     currentDrill=q; drillAnswered=!!e.result;
     $("dNo").textContent="原题 "+String(q.no??q.id).padStart(2,"0");
     $("dType").textContent=TYPE_NAME[q.type];
-    $("dSeen").textContent=r.seen===0?"首次出现":"第 "+(r.seen+1)+" 次出现";
+    $("dSeen").hidden=false;
+    $("dSeen").textContent=attemptLabel(q.id);
     $("dRetry").hidden=!(r.wrong>0);
     $("dFav").textContent=isFav(q.id)?"★":"☆";
     $("dFav").className="star"+(isFav(q.id)?"":" off");
@@ -1432,6 +1439,7 @@ html.sally-app .sally-reference .v19-saying{display:grid;gap:4px;align-self:stre
   function drillPrev(){if(drillIdx>0){drillIdx--;renderDrill();}}
   function renderDrillEmpty(){
     $("dNo").textContent="—";
+    $("dSeen").hidden=true;
     $("dBody").innerHTML='<p class="qtext">没有可练的题。切回「全部题目」或重置记录。</p>';
     $("dFb").hidden=true;$("dSubmit").disabled=true;$("dNext").disabled=true;$("dPrev").hidden=true;
   }
@@ -3126,7 +3134,7 @@ let lastY=0;rail.addEventListener('touchstart',e=>{lastY=e.touches[0]?.clientY||
 <style id="v36-restore-mobile">#restoreDialog{box-sizing:border-box;max-height:88vh;max-height:88dvh;overflow:auto}#restoreDialog:open{overscroll-behavior:contain}#restoreFile{box-sizing:border-box;max-width:100%}#restoreStatus{overflow-wrap:anywhere}</style>
 
 <style id="sally-pages-gate-css">html:not(.sally-pages-running) body>:not(#sally-pages-gate):not(script){display:none!important}#sally-pages-gate{box-sizing:border-box;max-width:580px;margin:12vh auto 0;padding:18px;color:#30242a;background:#fff8f2;border:1px solid #deaab7;border-radius:18px}#sally-pages-gate[hidden]{display:none}#sally-pages-message{white-space:pre-line}#sally-pages-gate input{max-width:100%}</style>
-<section id="sally-pages-gate" aria-label="首次加载题库"><h1>Sally · 学习小屋</h1><p><strong>系统优化 20261223-08 · 已核纯文字题批量补全与去重图（非全库完成）</strong></p><p>首次使用，请选择本地的 <strong>Sally-本地题库-文字优化08.sallybank（也兼容原v36题库）</strong>。文件只在此浏览器读取，不上传到 GitHub。</p><label>选择本地题库 <input id="sally-pages-file" type="file" accept=".sallybank"></label><p id="sally-pages-message" role="status">正在检查此浏览器是否已有题库…</p><small>若浏览器清除网站数据，下次需重新选文件。学习记录请另外导出完整备份。</small></section>
+<section id="sally-pages-gate" aria-label="首次加载题库"><h1>Sally · 学习小屋</h1><p><strong>系统优化 20261224-11 · 已核纯文字题批量补全与去重图（非全库完成）</strong></p><p>首次使用，请选择本地的 <strong>Sally-本地题库-文字优化11.sallybank（也兼容原v36题库）</strong>。文件只在此浏览器读取，不上传到 GitHub。</p><label>选择本地题库 <input id="sally-pages-file" type="file" accept=".sallybank"></label><p id="sally-pages-message" role="status">正在检查此浏览器是否已有题库…</p><small>若浏览器清除网站数据，下次需重新选文件。学习记录请另外导出完整备份。</small></section>
 <script>/* Sally v37: imported packs use IndexedDB; small existing settings stay in localStorage. */
 (()=>{
 'use strict';
@@ -3154,10 +3162,10 @@ window.addEventListener('beforeunload',e=>{if(locked){e.preventDefault();e.retur
 })();
 </script>
 <script>(()=>{
- const input=document.getElementById('sally-pages-file'),gate=document.getElementById('sally-pages-gate'),status=document.getElementById('sally-pages-message'),expected='e21f9aa95e0be084995ccf4666b020cf46c5f3bc3f088c509c979d49c78301b1',acceptedBanks=new Map([["9bf246f4fe8fb58abbc5981225e6ef754ae985d963aaa76476a8f23f41846132", 45760397], ["fe810ddcf91b7d3f009fa0e6978eccf8299cbae8de172bb563bdbd2688538498", 45646486], ["5d719cd6a128b1d39cc206b74168a0b88344f03971a0c2c12741f15de3b9457d", 45642701], ["ef0d50c088a88934d84a55f7576d8e5b7a4919803ddba56bebc5de4958f3a561", 45615733], ["2c5e9b0818725a516388dcf175215fcb937fa96c8843ca8c96423a1a776bbe20", 40078711], ["cd90f3ea8a7c0a302a10dcde1b0b0f52b644d722d2247b33812fa28362864f08", 23707613], ["e21f9aa95e0be084995ccf4666b020cf46c5f3bc3f088c509c979d49c78301b1", 23468952]]);let busy=false,started=false;
+ const input=document.getElementById('sally-pages-file'),gate=document.getElementById('sally-pages-gate'),status=document.getElementById('sally-pages-message'),expected='f856cac0a7736f1f60d48b798919eb400cc5d9a703d0aa484fe7f45a2eba43c3',acceptedBanks=new Map([["9bf246f4fe8fb58abbc5981225e6ef754ae985d963aaa76476a8f23f41846132", 45760397], ["fe810ddcf91b7d3f009fa0e6978eccf8299cbae8de172bb563bdbd2688538498", 45646486], ["5d719cd6a128b1d39cc206b74168a0b88344f03971a0c2c12741f15de3b9457d", 45642701], ["ef0d50c088a88934d84a55f7576d8e5b7a4919803ddba56bebc5de4958f3a561", 45615733], ["2c5e9b0818725a516388dcf175215fcb937fa96c8843ca8c96423a1a776bbe20", 40078711], ["cd90f3ea8a7c0a302a10dcde1b0b0f52b644d722d2247b33812fa28362864f08", 23707613], ["e21f9aa95e0be084995ccf4666b020cf46c5f3bc3f088c509c979d49c78301b1", 23468952], ["a88498b85e5002faf37d2d4a4edbe670727d17bcf2f8fdadb81bdc9348e6982e", 21950281], ["14281c67b3abf5287c26f34ce80ef560973918a9f43756cd8f2259fb414918cf", 21765609], ["f856cac0a7736f1f60d48b798919eb400cc5d9a703d0aa484fe7f45a2eba43c3", 20777162]]);let busy=false,started=false;
  const db=()=>new Promise((ok,fail)=>{const r=indexedDB.open('sally-local-bank-v36-pdf-batch01',1);r.onupgradeneeded=()=>r.result.createObjectStore('data');r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error);r.onblocked=()=>fail(Error('题库存储正被另一个页面占用。'));});
  async function cache(mode,bytes){const d=await db();try{return await new Promise((ok,fail)=>{const t=d.transaction('data',mode),store=t.objectStore('data'),r=mode==='readonly'?store.get(expected):store.put(bytes,expected);t.oncomplete=()=>ok(r.result);t.onabort=t.onerror=()=>fail(t.error);});}finally{d.close();}}
- async function decode(bytes){if(![...acceptedBanks.values()].includes(bytes.byteLength))throw Error('文件大小不符，请选择对应的 Sally-本地题库-文字优化08.sallybank（也兼容原v36题库），不要选查看包或备份。');if(!globalThis.crypto?.subtle||typeof DecompressionStream!=='function')throw Error('此浏览器无法打开题库，请用支持的新版 Safari、Chrome 或 Edge，从 HTTPS 网页打开。');status.textContent='正在校验题库文件…';const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');if(acceptedBanks.get(hash)!==bytes.byteLength)throw Error('题库文件不完整，请重新下载原附件。');status.textContent='正在解压并加载题库，请保持页面打开…';const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));return JSON.parse(await new Response(stream).text());}
+ async function decode(bytes){if(![...acceptedBanks.values()].includes(bytes.byteLength))throw Error('文件大小不符，请选择对应的 Sally-本地题库-文字优化11.sallybank（也兼容原v36题库），不要选查看包或备份。');if(!globalThis.crypto?.subtle||typeof DecompressionStream!=='function')throw Error('此浏览器无法打开题库，请用支持的新版 Safari、Chrome 或 Edge，从 HTTPS 网页打开。');status.textContent='正在校验题库文件…';const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');if(acceptedBanks.get(hash)!==bytes.byteLength)throw Error('题库文件不完整，请重新下载原附件。');status.textContent='正在解压并加载题库，请保持页面打开…';const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));return JSON.parse(await new Response(stream).text());}
 function sallyReflowExplanation(s) {
   if (typeof s !== 'string' || !s.includes('\n')) return s;
   const lines = s.split('\n');
@@ -3173,7 +3181,7 @@ function sallyReflowExplanation(s) {
 }
 
  async function start(bytes,store){if(busy||started)return;busy=true;input.disabled=true;status.textContent='正在读取题库，请稍等…';try{await window.sallyPackStorage.init();const payload=await decode(bytes);for(const q of payload.q){if(typeof q.exp==='string')q.exp=sallyReflowExplanation(q.exp);}for(const group of [payload.images,payload.fix])for(const rows of Object.values(group))for(const pic of rows)pic.src=payload.media[pic.src];delete payload.media;let saved=true;if(store){try{await cache('readwrite',bytes);}catch{saved=false;}}window.sallyPagesData=payload;for(const old of document.querySelectorAll('script[type="application/x-sally-app"]')){const sc=document.createElement('script');sc.textContent=old.textContent;old.replaceWith(sc);}document.dispatchEvent(new Event('sally-pages-ready'));delete window.sallyPagesData;document.documentElement.classList.add('sally-pages-running');gate.hidden=true;started=true;if(!saved){const msg=document.getElementById('restoreNotice');if(msg)msg.textContent='题库已在本页打开，但浏览器未能保存，下次请重新选文件。';const toast=document.getElementById('toast');if(toast){toast.textContent='题库仅在本页使用，下次需要重新选择文件。';toast.classList.add('on');setTimeout(()=>toast.classList.remove('on'),5500);}}}catch(e){status.textContent=e.message||'题库读取失败，请重选文件。';}finally{busy=false;if(!started)input.disabled=false;}}
- input.onchange=async()=>{const f=input.files?.[0];if(!f)return;if(![...acceptedBanks.values()].includes(f.size)){status.textContent='题库大小不匹配：所选文件 '+f.size+' 字节。请选择本次文字优化08题库或兼容旧版题库。不要选JSON、ZIP或HTML。';return;}try{await start(await f.arrayBuffer(),true);}catch{status.textContent='读不到文件，请下载后重新选择。';}finally{input.value='';}};
+ input.onchange=async()=>{const f=input.files?.[0];if(!f)return;if(![...acceptedBanks.values()].includes(f.size)){status.textContent='题库大小不匹配：所选文件 '+f.size+' 字节。请选择本次文字优化11题库或兼容旧版题库。不要选JSON、ZIP或HTML。';return;}try{await start(await f.arrayBuffer(),true);}catch{status.textContent='读不到文件，请下载后重新选择。';}finally{input.value='';}};
  window.addEventListener('load',async()=>{if(busy||started)return;try{const bytes=await cache('readonly');if(bytes&&!busy&&!started)await start(bytes,false);else if(!busy&&!started)status.textContent='请选择本地题库文件。';}catch{if(!busy&&!started)status.textContent='请选择本地题库文件。若浏览器限制存储，题库可能只在本次页面有效。';}},{once:true});
 })();</script>
 
